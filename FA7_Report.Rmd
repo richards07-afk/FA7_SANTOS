@@ -1,7 +1,7 @@
 ---
 title: "FORMATIVE ASSESSMENT 7"
 subtitle: "APM1205 — Linear Models"
-author: "Name: ____________________  |  Section: ____________________"
+author: "Name: Richard Santos"
 date: "`r format(Sys.Date(), '%B %d, %Y')`"
 output:
   pdf_document:
@@ -252,15 +252,3 @@ The best cross-validation candidate by RMSE is **`r cv_results$predictors[1]`**.
 The final recommendation should consider model fit, parsimony, model uncertainty, cross-validated predictive performance, and validation results together. A model should not be selected solely because it has the largest \(R^2\) or because some individual p-values are small.
 
 Cross-validation estimates predictive performance during exploratory model comparison. Sample-splitting validation assesses the already locked model and must not be used to repeat or alter model selection.
-
-# VII. Reproducibility and References
-
-- Dataset: UCI Machine Learning Repository, Concrete Compressive Strength, dataset 165.
-- Citation: Yeh, I. (1998). *Concrete Compressive Strength* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5PK67.
-- Dataset URL: https://archive.ics.uci.edu/dataset/165/concrete-compressive-strength
-- Random seed: 1205.
-- Split: approximately 50% training and 50% validation.
-- Subset search: all 256 predictor combinations.
-- Cross-validation: shuffled 10-fold cross-validation within the training sample.
-
-**Code is provided separately** in `FA7_Analysis.R`. The report displays the statistical results, tables, visualizations, and interpretations without printing the source code.
