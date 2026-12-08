@@ -1,0 +1,266 @@
+---
+title: "FORMATIVE ASSESSMENT 7"
+subtitle: "APM1205 — Linear Models"
+author: "Name: ____________________  |  Section: ____________________"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  pdf_document:
+    toc: true
+    number_sections: true
+    df_print: kable
+geometry: margin=0.75in
+fontsize: 12pt
+header-includes:
+  - \usepackage{booktabs}
+  - \usepackage{float}
+  - \usepackage{array}
+  - \setlength{\parskip}{5pt}
+  - \setlength{\parindent}{0pt}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE, message = FALSE, warning = FALSE,
+  fig.align = "center", out.width = "88%",
+  fig.pos = "H", dpi = 300
+)
+options(knitr.kable.NA = "")
+source("FA7_Analysis.R", local = knitr::knit_global())
+
+pretty_table <- function(x, caption = NULL, digits = 4, font_size = 10) {
+  knitr::kable(
+    x, format = "latex", booktabs = TRUE, longtable = FALSE,
+    caption = caption, digits = digits, row.names = FALSE,
+    escape = TRUE
+  ) |>
+    kableExtra::kable_styling(
+      latex_options = c("hold_position", "scale_down"),
+      font_size = font_size,
+      position = "center"
+    )
+}
+```
+
+# Dataset and Analysis Protocol
+
+This report uses the prescribed **Concrete Compressive Strength** dataset from the UCI Machine Learning Repository (dataset 165). The response variable is concrete compressive strength, measured in MPa. The eight explanatory variables are Cement, Blast Furnace Slag, Fly Ash, Water, Superplasticizer, Coarse Aggregate, Fine Aggregate, and Age.
+
+The dataset contains 1,030 observations. A reproducible 50:50 training/validation split is created before model selection. All exploratory model selection, BIC-based Bayesian Model Averaging (BMA), and cross-validation use only the training sample. The validation sample is reserved for the final assessment of the locked model.
+
+**Dataset citation:** Yeh, I. (1998). *Concrete Compressive Strength* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5PK67.
+
+# I. Dataset Preparation and Initial Model Specification
+
+```{r dataset-summary}
+cat("Observations:", nrow(dat),
+    "\\nExplanatory variables:", length(predictors),
+    "\\nTraining sample:", nrow(train),
+    "\\nValidation sample:", nrow(validation),
+    "\\nMissing values:", sum(is.na(dat)))
+```
+
+```{r descriptive-table}
+pretty_table(
+  as.data.frame(summary(dat)),
+  caption = "Descriptive summary of the prescribed dataset",
+  digits = 2, font_size = 10
+)
+```
+
+```{r strength-plot, fig.width=7, fig.height=4}
+ggplot(train, aes(x = strength)) +
+  geom_histogram(bins = 30, color = "white") +
+  labs(
+    title = "Distribution of concrete compressive strength",
+    x = "Compressive strength (MPa)", y = "Frequency"
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+The full multiple linear regression model includes all eight explanatory variables and an intercept.
+
+```{r full-model-summary}
+summary(full_model)
+```
+
+```{r full-model-coefficients}
+full_coef <- as.data.frame(coef(summary(full_model)))
+full_coef$Term <- rownames(full_coef)
+rownames(full_coef) <- NULL
+full_coef <- full_coef[, c("Term", "Estimate", "Std. Error", "t value", "Pr(>|t|)")]
+pretty_table(full_coef, "Initial full-model regression coefficients", digits = 5)
+```
+
+The coefficient estimates describe the estimated change in compressive strength for a one-unit increase in a predictor, holding the other predictors constant. Standard errors quantify coefficient-estimation uncertainty. \(R^2\) and adjusted \(R^2\) summarize model fit, with adjusted \(R^2\) accounting for the number of predictors.
+
+# II. Comparison of Model Selection Criteria
+
+All \(2^8 = 256\) possible predictor subsets, including the intercept-only model, are fitted to the training sample.
+
+- **Adjusted \(R^2\):** maximize.
+- **Mallows' \(C_p\):** compare with the number of model parameters; values near that number are desirable.
+- **AIC, AICc, and BIC:** minimize. AICc includes a finite-sample correction, while BIC imposes a stronger complexity penalty than AIC.
+
+```{r criteria-table}
+pretty_table(criteria, "Preferred candidate under each selection criterion", digits = 3)
+```
+
+```{r leading-models}
+leading <- head(model_table[order(model_table$BIC),
+  c("predictors", "variables", "adjusted_R2", "Mallows_Cp",
+    "AIC", "AICc", "BIC", "delta_BIC")], 12)
+pretty_table(leading, "Leading candidate models under BIC", digits = 3, font_size = 9)
+```
+
+The criteria may select different models because they penalize model complexity differently. Ordinary \(R^2\) alone is not an adequate selection rule: adding predictors cannot decrease ordinary \(R^2\), even when the added predictors contribute little useful information.
+
+# III. All-Subsets Regression and BIC Selection
+
+The exhaustive search evaluates all 256 combinations. The model with the lowest BIC is selected as the leading BIC candidate. The best model at each model size is also identified.
+
+```{r best-by-size}
+pretty_table(
+  model_table[best_by_size, c("variables", "predictors", "BIC", "delta_BIC")],
+  "Best BIC model at each model size", digits = 3, font_size = 9
+)
+```
+
+```{r competitive-models}
+pretty_table(
+  competitive_2[, c("predictors", "variables", "BIC", "delta_BIC")],
+  "Competing models with Delta BIC no greater than 2",
+  digits = 3, font_size = 9
+)
+```
+
+```{r predictor-frequency}
+if (nrow(competitive_2) > 0) {
+  freq <- sapply(predictors, function(v) {
+    sum(vapply(competitive_2$model_id,
+      function(id) v %in% subset_list[[id]], logical(1)))
+  })
+  freq_table <- data.frame(
+    Predictor = names(freq),
+    Number_of_models = as.integer(freq),
+    Proportion = as.numeric(freq) / nrow(competitive_2)
+  )
+  freq_table <- freq_table[order(-freq_table$Proportion), ]
+  pretty_table(freq_table, "Predictor frequency among competitive models", digits = 3)
+}
+```
+
+When several models have similar BIC values, the data do not strongly distinguish them by BIC alone. Predictors recurring across competitive models have more stable support, while predictors appearing inconsistently should be interpreted cautiously.
+
+# IV. Bayesian Model Averaging
+
+The symmetric Occam's Window retains models with \(\Delta BIC \leq 6\). Approximate posterior model weights are calculated as
+
+\[
+w_j = \frac{\exp(-0.5\Delta BIC_j)}
+{\sum_k \exp(-0.5\Delta BIC_k)}.
+\]
+
+The posterior inclusion probability (PIP) of a predictor is the sum of the weights of retained models that contain that predictor. Unconditional model-averaged coefficients assign a coefficient of zero when a predictor is absent from a model.
+
+```{r bma-weights}
+pretty_table(
+  bma[, c("predictors", "variables", "BIC", "delta_BIC", "posterior_weight")],
+  "BIC-based posterior model weights", digits = 5, font_size = 9
+)
+```
+
+```{r bma-pips}
+pretty_table(pip_table, "Posterior inclusion probabilities", digits = 5)
+```
+
+```{r bma-coefficients}
+pretty_table(
+  data.frame(Term = names(avg_coef),
+             Model_averaged_coefficient = as.numeric(avg_coef)),
+  "Unconditional model-averaged regression coefficients", digits = 5
+)
+```
+
+```{r bma-predictions}
+pretty_table(
+  train_compare,
+  "Training-sample prediction comparison: minimum-BIC model and BMA",
+  digits = 4
+)
+```
+
+BMA accounts for model-selection uncertainty by averaging predictions over plausible candidate models rather than relying entirely on one selected model.
+
+# V. Cross-Validation and Predictive Model Comparison
+
+Ten-fold cross-validation is conducted using only the training sample. The ten lowest-BIC models are compared. Lower RMSE and MAE are preferred, while higher predictive \(R^2\) is preferred. Generalized Cross-Validation (GCV) is also reported.
+
+```{r cv-table}
+pretty_table(
+  cv_results[, c("predictors", "variables", "BIC", "CV_RMSE",
+                 "CV_MAE", "CV_R2", "GCV")],
+  "Ten-fold cross-validation and GCV for leading BIC models",
+  digits = 4, font_size = 9
+)
+```
+
+The lowest-BIC model need not have the lowest cross-validation prediction error. BIC evaluates in-sample likelihood with a complexity penalty, whereas cross-validation estimates predictive error on held-out folds.
+
+# VI. Sample-Splitting Model Validation and Overall Conclusions
+
+The minimum-BIC model selected using the training sample is now locked. Its fixed specification is evaluated on the reserved validation subset. The selected predictor set is not changed after examining validation results.
+
+```{r validation-coefficients}
+pretty_table(
+  vcoef,
+  "Validation-sample coefficients, standard errors, 95% confidence intervals, and tests",
+  digits = 5, font_size = 9
+)
+```
+
+```{r validation-metrics}
+pretty_table(
+  val_metrics,
+  "Predictive performance on the untouched validation sample",
+  digits = 4
+)
+```
+
+```{r validation-plot, fig.width=6, fig.height=5}
+plot_data <- data.frame(
+  Observed = validation$strength,
+  Predicted = as.numeric(val_pred)
+)
+ggplot(plot_data, aes(x = Observed, y = Predicted)) +
+  geom_point(alpha = 0.65) +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed") +
+  labs(
+    title = "Validation sample: observed versus predicted strength",
+    x = "Observed strength (MPa)", y = "Predicted strength (MPa)"
+  ) +
+  theme_minimal(base_size = 12)
+```
+
+## Overall conclusion
+
+The minimum-BIC model contains: **`r if (length(best_predictors)) paste(best_predictors, collapse = ", ") else "the intercept only"`**.
+
+The minimum BIC is **`r round(minimum_BIC, 3)`**. The number of models with \(\Delta BIC \leq 2\) is **`r nrow(competitive_2)`**. The number retained in the BMA window (\(\Delta BIC \leq 6\)) is **`r length(bma_ids)`**.
+
+The best cross-validation candidate by RMSE is **`r cv_results$predictors[1]`**. The locked model's validation RMSE is **`r round(val_metrics$Value[val_metrics$Metric == "RMSE"], 3)` MPa**.
+
+The final recommendation should consider model fit, parsimony, model uncertainty, cross-validated predictive performance, and validation results together. A model should not be selected solely because it has the largest \(R^2\) or because some individual p-values are small.
+
+Cross-validation estimates predictive performance during exploratory model comparison. Sample-splitting validation assesses the already locked model and must not be used to repeat or alter model selection.
+
+# VII. Reproducibility and References
+
+- Dataset: UCI Machine Learning Repository, Concrete Compressive Strength, dataset 165.
+- Citation: Yeh, I. (1998). *Concrete Compressive Strength* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5PK67.
+- Dataset URL: https://archive.ics.uci.edu/dataset/165/concrete-compressive-strength
+- Random seed: 1205.
+- Split: approximately 50% training and 50% validation.
+- Subset search: all 256 predictor combinations.
+- Cross-validation: shuffled 10-fold cross-validation within the training sample.
+
+**Code is provided separately** in `FA7_Analysis.R`. The report displays the statistical results, tables, visualizations, and interpretations without printing the source code.
